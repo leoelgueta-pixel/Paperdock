@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAPS2.Images.Gdi" Version="1.6.1" />
+    <PackageReference Include="NAPS2.Sdk" Version="1.6.1" />
+    <PackageReference Include="NAPS2.Sdk.Worker.Win32" Version="1.6.1" />
+  </ItemGroup>
+
+</Project>

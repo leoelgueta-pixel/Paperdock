@@ -1,0 +1,13 @@
+﻿.venv/
+__pycache__/
+*.pyc
+release_paperdock/
+release_paperdock_temp/
+installer_output/
+kit_instalacion/
+dist_offline/
+scan_worker/bin/
+scan_worker/obj/
+app_ui/scanners.json
+app_ui/workspaces.json
+*.pfx
