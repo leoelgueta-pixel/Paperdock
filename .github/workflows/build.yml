@@ -53,14 +53,14 @@ jobs:
               --onedir `
               --windowed `
               --name PaperDock `
-              --icon "build\paperdock.ico" `
-              --paths "app_ui" `
+              --icon "${{ github.workspace }}\build\paperdock.ico" `
+              --paths "${{ github.workspace }}\app_ui" `
               --collect-all rapidocr_onnxruntime `
               --collect-all qtawesome `
-              --distpath "build_pyinstaller\dist" `
-              --workpath "build_pyinstaller\work" `
-              --specpath "build_pyinstaller" `
-              "app_ui\main.py"
+              --distpath "${{ github.workspace }}\build_pyinstaller\dist" `
+              --workpath "${{ github.workspace }}\build_pyinstaller\work" `
+              --specpath "${{ github.workspace }}\build_pyinstaller" `
+              "${{ github.workspace }}\app_ui\main.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           Get-ChildItem -Path "build_pyinstaller\dist\PaperDock" -Force | ForEach-Object {
