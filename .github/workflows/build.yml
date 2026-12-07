@@ -1,0 +1,114 @@
+name: Build PaperDock
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r app_ui/requirements.txt pyinstaller pillow
+
+      - name: Ensure application icon exists
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "build\paperdock.ico")) {
+              python build/generar_icono.py
+          }
+
+      - name: Publish scan_worker (.NET 8 win-x64 self-contained)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "release_paperdock\bin" | Out-Null
+          dotnet publish scan_worker/scan_worker.csproj -c Release -r win-x64 --self-contained true -o release_paperdock/bin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package PaperDock with PyInstaller
+        shell: pwsh
+        run: |
+          python -m PyInstaller `
+              --noconfirm `
+              --clean `
+              --onedir `
+              --windowed `
+              --name PaperDock `
+              --icon "build\paperdock.ico" `
+              --paths "app_ui" `
+              --collect-all rapidocr_onnxruntime `
+              --collect-all qtawesome `
+              --distpath "build_pyinstaller\dist" `
+              --workpath "build_pyinstaller\work" `
+              --specpath "build_pyinstaller" `
+              "app_ui\main.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Get-ChildItem -Path "build_pyinstaller\dist\PaperDock" -Force | ForEach-Object {
+              Move-Item -Path $_.FullName -Destination "release_paperdock" -Force
+          }
+          Copy-Item -Path "build\paperdock.ico" -Destination "release_paperdock\paperdock.ico" -Force
+          Remove-Item -Recurse -Force "build_pyinstaller"
+
+          if (-not (Test-Path "release_paperdock\PaperDock.exe") -or -not (Test-Path "release_paperdock\bin\scan_worker.exe")) {
+              throw "Faltan binarios esperados en release_paperdock/."
+          }
+
+      - name: Install Inno Setup 6 and build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $isccCandidates = @(
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+              $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+              if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not $iscc) {
+              throw "No se encontró ISCC.exe tras instalar Inno Setup."
+          }
+
+          & $iscc "build\paperdock_installer.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          if (-not (Get-ChildItem -Path "installer_output\PaperDock_Setup_*.exe" -ErrorAction SilentlyContinue)) {
+              throw "No se generó el instalador PaperDock_Setup_*.exe en installer_output/."
+          }
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: paperdock-installer
+          path: installer_output/PaperDock_Setup_*.exe
+          if-no-files-found: error
+
+      - name: Upload portable release directory artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: paperdock-release
+          path: release_paperdock/
+          if-no-files-found: error

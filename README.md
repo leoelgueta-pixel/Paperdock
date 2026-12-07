@@ -108,3 +108,13 @@ Este script ejecuta:
 3. Generación/selección del certificado autofirmado `CN=PaperDock Local`, exportación de `build\PaperDock_Cert.cer` y firma digital (`Set-AuthenticodeSignature`) de `PaperDock.exe`, `scan_worker.exe` y del instalador final.
 4. Compilación del instalador con **Inno Setup 6** (`build\paperdock_installer.iss`) en `installer_output\PaperDock_Setup_v1.0.0.exe`.
 5. Actualización de `kit_instalacion\` (`Instalar_PaperDock.bat`, `LEEME.txt`, `PaperDock_Cert.cer`, `PaperDock_Setup_v1.0.0.exe`) y empaquetado final en `installer_output\PaperDock_Kit_Instalacion.zip`.
+
+---
+
+## Firma de código (Code Signing)
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+### Política de firma
+Este programa no transfiere información a otros sistemas en red a menos que el usuario lo solicite explícitamente (por ejemplo, escaneo por red local o envío a carpetas SMB).
+* **Committers y revisores:** Leonel Elgueta (`@leoelgueta-pixel`).
+* **Aprobadores de lanzamientos:** Leonel Elgueta (`@leoelgueta-pixel`).
