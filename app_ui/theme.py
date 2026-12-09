@@ -173,6 +173,21 @@ QMenu {
     border: 1px solid #334155;
     padding: 4px;
 }
+QMenuBar {
+    background-color: #0F172A;
+    color: #CBD5E1;
+    border-bottom: 1px solid #1E293B;
+    padding: 2px 6px;
+}
+QMenuBar::item {
+    background-color: transparent;
+    padding: 4px 10px;
+    border-radius: 4px;
+}
+QMenuBar::item:selected {
+    background-color: #1E293B;
+    color: #F8FAFC;
+}
 QMenu::item {
     padding: 6px 18px 6px 10px;
     border-radius: 4px;
@@ -184,6 +199,30 @@ QStatusBar {
     background-color: #1E293B;
     color: #CBD5E1;
     border-top: 1px solid #334155;
+}
+QGroupBox {
+    border: 1px solid #334155;
+    border-radius: 8px;
+    margin-top: 10px;
+    padding-top: 12px;
+    font-weight: 600;
+    color: #CBD5E1;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 4px;
+}
+QCheckBox {
+    spacing: 6px;
+    color: #F8FAFC;
+}
+QPlainTextEdit, QTextEdit {
+    background-color: #0F172A;
+    color: #E2E8F0;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 6px;
 }
 """
 
@@ -341,6 +380,21 @@ QMenu {
     border: 1px solid #E2E8F0;
     padding: 4px;
 }
+QMenuBar {
+    background-color: #F8FAFC;
+    color: #334155;
+    border-bottom: 1px solid #E2E8F0;
+    padding: 2px 6px;
+}
+QMenuBar::item {
+    background-color: transparent;
+    padding: 4px 10px;
+    border-radius: 4px;
+}
+QMenuBar::item:selected {
+    background-color: #E2E8F0;
+    color: #0F172A;
+}
 QMenu::item {
     padding: 6px 18px 6px 10px;
     border-radius: 4px;
@@ -353,6 +407,30 @@ QStatusBar {
     background-color: #FFFFFF;
     color: #475569;
     border-top: 1px solid #E2E8F0;
+}
+QGroupBox {
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    margin-top: 10px;
+    padding-top: 12px;
+    font-weight: 600;
+    color: #334155;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 4px;
+}
+QCheckBox {
+    spacing: 6px;
+    color: #0F172A;
+}
+QPlainTextEdit, QTextEdit {
+    background-color: #FFFFFF;
+    color: #0F172A;
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    padding: 6px;
 }
 """
 

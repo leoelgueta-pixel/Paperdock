@@ -33,6 +33,7 @@ DIR_DATOS = obtener_dir_datos_usuario()
 ARCHIVO_SCANNERS = DIR_DATOS / "scanners.json"
 ARCHIVO_WORKSPACES = DIR_DATOS / "workspaces.json"
 ARCHIVO_CONFIG = DIR_DATOS / "config.json"
+ARCHIVO_HOT_FOLDER = DIR_DATOS / "hot_folder.json"
 
 DIR_BASE = obtener_dir_instalacion()
 RUTA_SCAN_WORKER = (

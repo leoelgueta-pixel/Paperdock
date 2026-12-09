@@ -29,12 +29,15 @@ from pathlib import Path
 
 from app_paths import (
     ARCHIVO_CONFIG,
+    ARCHIVO_HOT_FOLDER,
     ARCHIVO_SCANNERS,
     ARCHIVO_WORKSPACES,
     RUTA_SCAN_WORKER,
     migrar_datos_antiguos,
     obtener_ruta_icono,
 )
+from hot_folder import HotFolderLogEntry, HotFolderMonitorThread
+from hot_folder_dialog import HotFolderDialog
 from ocr_engine import OcrWorker
 from pdf_ops import trash_or_delete_file
 from print_ops import imprimir_archivos
@@ -54,10 +57,11 @@ class MainWindow(QMainWindow):
         initial_folder: str | None = None,
         auto_load_scanners: bool = True,
         initial_theme: str | None = None,
+        auto_start_hot_folder: bool = True,
     ) -> None:
         super().__init__()
         self.setWindowTitle("PaperDock")
-        self.resize(1188, 820)
+        self.resize(1340, 820)
 
         icono = obtener_ruta_icono()
         if icono is not None:
@@ -71,12 +75,14 @@ class MainWindow(QMainWindow):
         self._list_thread: ScannerListThread | None = None
         self._scan_thread: ScanWorkerThread | None = None
         self._ocr_thread: OcrWorker | None = None
+        self._hot_folder_thread: HotFolderMonitorThread | None = None
         self._active_scan_temp_dir: str | None = None
         self._active_scan_target_dir: str | None = None
         self._active_scan_dpi: int = 300
         self._active_ocr_pngs: list[str] | None = None
         self._active_viewer: VisorPdfDialog | None = None
         self._active_scanner_manager: ScannerManagerDialog | None = None
+        self._active_hot_folder_dialog: HotFolderDialog | None = None
         self._detected_devices: list[ScannerDevice] = []
         self._scanners_file: str = str(ARCHIVO_SCANNERS)
         self._worker_path: str | None = str(RUTA_SCAN_WORKER) if RUTA_SCAN_WORKER.is_file() else None
@@ -87,6 +93,7 @@ class MainWindow(QMainWindow):
 
         self.scan_toolbar = self._build_scan_toolbar()
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.scan_toolbar)
+        self._build_menu_bar()
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self.splitter.setChildrenCollapsible(False)
@@ -133,6 +140,8 @@ class MainWindow(QMainWindow):
 
         if auto_load_scanners:
             QTimer.singleShot(0, self.refresh_scanners)
+        if auto_start_hot_folder:
+            QTimer.singleShot(0, self.start_hot_folder_monitor)
 
     def _build_scan_toolbar(self) -> QToolBar:
         bar = QToolBar("Escáner", self)
@@ -201,6 +210,11 @@ class MainWindow(QMainWindow):
         self.theme_toggle_btn.clicked.connect(self.toggle_theme)
         bar.addWidget(self.theme_toggle_btn)
 
+        self.hot_folder_btn = QPushButton("Flujos Automáticos", bar)
+        self.hot_folder_btn.setToolTip("Flujos Automáticos (Hot Folder)")
+        self.hot_folder_btn.clicked.connect(self.open_hot_folder_dialog)
+        bar.addWidget(self.hot_folder_btn)
+
         self.print_btn = QPushButton("Imprimir...", bar)
         self.print_btn.setToolTip("Imprimir documento seleccionado (Ctrl+P)")
         self.print_btn.clicked.connect(self.print_selected)
@@ -218,6 +232,28 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.scan_btn)
 
         return bar
+
+    def _build_menu_bar(self) -> None:
+        menu_bar = self.menuBar()
+
+        archivo_menu = menu_bar.addMenu("Archivo")
+        self._menu_print_action = archivo_menu.addAction("Imprimir...")
+        self._menu_print_action.triggered.connect(self.print_selected)
+        self._menu_quick_print_action = archivo_menu.addAction("Impresión rápida")
+        self._menu_quick_print_action.triggered.connect(self.quick_print_selected)
+        archivo_menu.addSeparator()
+        exit_action = archivo_menu.addAction("Salir")
+        exit_action.triggered.connect(self.close)
+
+        tools_menu = menu_bar.addMenu("Herramientas")
+        self._menu_hot_folder_action = tools_menu.addAction("Flujos Automáticos (Hot Folder)")
+        self._menu_hot_folder_action.triggered.connect(self.open_hot_folder_dialog)
+        self._menu_scanners_action = tools_menu.addAction("Gestor de Escáneres...")
+        self._menu_scanners_action.triggered.connect(self.open_scanner_manager)
+
+        view_menu = menu_bar.addMenu("Ver")
+        self._menu_theme_action = view_menu.addAction("Alternar Modo Claro / Oscuro")
+        self._menu_theme_action.triggered.connect(self.toggle_theme)
 
     def _load_theme_from_config(self) -> str:
         try:
@@ -267,6 +303,11 @@ class MainWindow(QMainWindow):
 
         self.refresh_scanners_btn.setIcon(get_icon("fa5s.sync-alt", palette.icon))
         self.manage_scanners_btn.setIcon(get_icon("fa5s.cog", palette.icon))
+        self.hot_folder_btn.setIcon(get_icon("fa5s.magic", palette.accent))
+        self._menu_hot_folder_action.setIcon(get_icon("fa5s.magic", palette.accent))
+        self._menu_scanners_action.setIcon(get_icon("fa5s.cog", palette.icon))
+        self._menu_print_action.setIcon(get_icon("fa5s.print", palette.icon))
+        self._menu_quick_print_action.setIcon(get_icon("fa5s.bolt", palette.accent))
         self.print_btn.setIcon(get_icon("fa5s.print", palette.icon))
         self.quick_print_btn.setIcon(get_icon("fa5s.bolt", palette.accent))
         self.scan_btn.setIcon(get_icon("fa5s.print", palette.on_primary))
@@ -283,6 +324,8 @@ class MainWindow(QMainWindow):
             self._active_viewer.apply_theme(palette)
         if self._active_scanner_manager is not None:
             self._active_scanner_manager.apply_theme(palette)
+        if self._active_hot_folder_dialog is not None:
+            self._active_hot_folder_dialog.apply_theme(palette)
 
     def open_pdf_viewer(self, pdf_path: str) -> None:
         if not pdf_path or not os.path.isfile(pdf_path):
@@ -366,6 +409,65 @@ class MainWindow(QMainWindow):
             dlg.exec()
         finally:
             self._active_scanner_manager = None
+
+    def open_hot_folder_dialog(self) -> None:
+        dlg = HotFolderDialog(
+            palette=get_palette(self._theme_name),
+            config_path=str(ARCHIVO_HOT_FOLDER),
+            parent=self,
+        )
+        self._active_hot_folder_dialog = dlg
+        dlg.rules_changed.connect(self._on_hot_folder_rules_changed)
+        try:
+            dlg.exec()
+        finally:
+            self._active_hot_folder_dialog = None
+
+    def start_hot_folder_monitor(self) -> None:
+        if self._hot_folder_thread is not None and self._hot_folder_thread.isRunning():
+            return
+        self._hot_folder_thread = HotFolderMonitorThread(
+            config_path=str(ARCHIVO_HOT_FOLDER),
+            parent=self,
+        )
+        self._hot_folder_thread.file_processed.connect(self._on_hot_folder_file_processed)
+        self._hot_folder_thread.status_changed.connect(self.status_bar.showMessage)
+        self._hot_folder_thread.error_occurred.connect(self.status_bar.showMessage)
+        self._hot_folder_thread.finished.connect(self._cleanup_hot_folder_thread)
+        self._hot_folder_thread.start()
+
+    def _cleanup_hot_folder_thread(self) -> None:
+        if self._hot_folder_thread is not None:
+            self._hot_folder_thread.deleteLater()
+            self._hot_folder_thread = None
+
+    def _on_hot_folder_rules_changed(self) -> None:
+        if self._hot_folder_thread is not None and self._hot_folder_thread.isRunning():
+            self._hot_folder_thread.reload_config()
+        else:
+            self.start_hot_folder_monitor()
+
+    def _on_hot_folder_file_processed(self, entry: HotFolderLogEntry) -> None:
+        self.status_bar.showMessage(entry.message)
+        if self._active_hot_folder_dialog is not None:
+            self._active_hot_folder_dialog.append_live_log(entry)
+
+        current_folder = self.center_panel.current_folder
+        if not current_folder:
+            return
+        cur_key = os.path.normcase(os.path.abspath(current_folder))
+        src_dir = os.path.normcase(os.path.abspath(os.path.dirname(entry.source_file))) if entry.source_file else ""
+        dst_dir = (
+            os.path.normcase(os.path.abspath(os.path.dirname(entry.destination_file)))
+            if entry.destination_file
+            else ""
+        )
+        if cur_key in (src_dir, dst_dir):
+            if entry.source_file:
+                self.center_panel.invalidate_text_cache(entry.source_file)
+            if entry.destination_file:
+                self.center_panel.invalidate_text_cache(entry.destination_file)
+            self.center_panel.refresh()
 
     def _rebuild_scanner_combo(self, announce_empty: bool = True) -> None:
         previous_data: ScannerDevice | None = self.scanner_combo.currentData()
@@ -648,6 +750,9 @@ class MainWindow(QMainWindow):
         self.center_panel.invalidate_text_cache(target_pdf)
 
     def closeEvent(self, event) -> None:
+        if self._hot_folder_thread is not None and self._hot_folder_thread.isRunning():
+            self._hot_folder_thread.stop()
+            self._hot_folder_thread.wait(5000)
         for thread in (self._list_thread, self._scan_thread, self._ocr_thread):
             if thread is not None and thread.isRunning():
                 thread.quit()
