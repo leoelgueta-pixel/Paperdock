@@ -23,6 +23,7 @@ from watchdog.observers import Observer
 from watchdog.observers.polling import PollingObserver
 
 from app_paths import ARCHIVO_HOT_FOLDER
+from batch_splitter import split_pdf_by_qr
 from ocr_engine import apply_ocr_to_existing_pdf, build_searchable_pdf_from_pngs
 from pdf_ops import _temp_pdf_path, extract_pdf_text
 
@@ -47,6 +48,7 @@ class HotFolderRule:
     template: str = DEFAULT_TEMPLATE
     destination: str = ""
     enabled: bool = True
+    split_by_qr: bool = False
 
 
 @dataclass
@@ -128,6 +130,7 @@ def load_hot_folder_config(json_path: str = HOT_FOLDER_JSON_PATH) -> HotFolderCo
                     template=str(entry.get("template", "")).strip() or DEFAULT_TEMPLATE,
                     destination=destination,
                     enabled=bool(entry.get("enabled", True)),
+                    split_by_qr=bool(entry.get("split_by_qr", False)),
                 )
             )
 
@@ -463,6 +466,45 @@ def process_hot_file(
             if matched_rule is not None:
                 dest_dir = Path(matched_rule.destination)
                 dest_dir.mkdir(parents=True, exist_ok=True)
+                rule_label = matched_rule.name
+                status = "ok"
+
+                if matched_rule.split_by_qr:
+                    def _build_qr_segment_path(seg_prefix: str, target_dir: Path) -> Path:
+                        candidate = render_output_filename(
+                            template=matched_rule.template,
+                            prefix=seg_prefix or matched_rule.prefix,
+                            rule_name=matched_rule.name,
+                            original_stem=source_path.stem,
+                            dest_dir=target_dir,
+                        )
+                        if on_output_created is not None:
+                            on_output_created(candidate)
+                        return candidate
+
+                    split_res = split_pdf_by_qr(
+                        pdf_path=str(work_pdf),
+                        output_dir=str(dest_dir),
+                        default_prefix=matched_rule.prefix or matched_rule.name,
+                        drop_separator_pages=True,
+                        filename_builder=_build_qr_segment_path,
+                    )
+                    if split_res.qr_pages and split_res.segments:
+                        _remove_source_with_retry(source_path)
+                        first_out = split_res.segments[0].output_path
+                        detail = (
+                            f"Regla '{matched_rule.name}' [QR] -> {len(split_res.segments)} PDF(s) "
+                            f"({len(split_res.qr_pages)} separador(es) QR, {block_count} bloques OCR)"
+                        )
+                        return HotFolderLogEntry(
+                            timestamp=timestamp,
+                            source_file=str(source_path),
+                            destination_file=str(first_out),
+                            rule_name=rule_label,
+                            status=status,
+                            message=detail,
+                        )
+
                 dest_pdf = render_output_filename(
                     template=matched_rule.template,
                     prefix=matched_rule.prefix,
@@ -470,8 +512,6 @@ def process_hot_file(
                     original_stem=source_path.stem,
                     dest_dir=dest_dir,
                 )
-                rule_label = matched_rule.name
-                status = "ok"
                 detail = (
                     f"Regla '{matched_rule.name}' -> {dest_pdf.name} "
                     f"({page_count} pág(s)., {block_count} bloques OCR)"

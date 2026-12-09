@@ -3,3 +3,7 @@ PyMuPDF>=1.24.0
 rapidocr-onnxruntime>=1.4.4
 qtawesome>=1.4.0
 watchdog>=4.0.0
+
+pdf2docx
+pdfplumber
+openpyxl

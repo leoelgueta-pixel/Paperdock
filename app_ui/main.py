@@ -14,6 +14,7 @@ from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QFileDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
@@ -36,9 +37,11 @@ from app_paths import (
     migrar_datos_antiguos,
     obtener_ruta_icono,
 )
+from batch_splitter import BatchSplitResult, BatchSplitWorker
 from hot_folder import HotFolderLogEntry, HotFolderMonitorThread
 from hot_folder_dialog import HotFolderDialog
 from ocr_engine import OcrWorker
+from office_export import OfficeExportWorker
 from pdf_ops import trash_or_delete_file
 from print_ops import imprimir_archivos
 from scanner_bridge import ScannerDevice, ScannerListThread, ScanWorkerThread, merge_scanners
@@ -75,6 +78,8 @@ class MainWindow(QMainWindow):
         self._list_thread: ScannerListThread | None = None
         self._scan_thread: ScanWorkerThread | None = None
         self._ocr_thread: OcrWorker | None = None
+        self._export_thread: OfficeExportWorker | None = None
+        self._split_thread: BatchSplitWorker | None = None
         self._hot_folder_thread: HotFolderMonitorThread | None = None
         self._active_scan_temp_dir: str | None = None
         self._active_scan_target_dir: str | None = None
@@ -126,6 +131,9 @@ class MainWindow(QMainWindow):
         self.center_panel.quick_print_requested.connect(lambda p: self.print_file(p, rapido=True))
         self.center_panel.pdf_stacked.connect(self._on_pdf_stacked)
         self.center_panel.ocr_requested.connect(self._start_manual_ocr)
+        self.center_panel.export_docx_requested.connect(lambda p: self._export_pdf_office(p, "docx"))
+        self.center_panel.export_xlsx_requested.connect(lambda p: self._export_pdf_office(p, "xlsx"))
+        self.center_panel.split_qr_requested.connect(self._start_qr_batch_split)
         self.center_panel.delete_requested.connect(self.delete_pdf_file)
         self.center_panel.status_message.connect(self.status_bar.showMessage)
 
@@ -749,11 +757,141 @@ class MainWindow(QMainWindow):
     def _on_pdf_stacked(self, target_pdf: str, _new_count: int) -> None:
         self.center_panel.invalidate_text_cache(target_pdf)
 
+    def _export_pdf_office(self, pdf_path: str, export_format: str) -> None:
+        if self._export_thread is not None and self._export_thread.isRunning():
+            QMessageBox.information(
+                self,
+                "Exportación en progreso",
+                "Ya hay una exportación en ejecución. Espera a que termine.",
+            )
+            return
+        if not pdf_path or not os.path.isfile(pdf_path):
+            QMessageBox.warning(self, "Archivo no encontrado", f"No existe el PDF:\n{pdf_path}")
+            return
+
+        src = Path(pdf_path)
+        if export_format == "docx":
+            title = "Exportar a Word (.docx)"
+            default_out = str(src.with_suffix(".docx"))
+            file_filter = "Documento Word (*.docx)"
+        else:
+            title = "Exportar a Excel (.xlsx)"
+            default_out = str(src.with_suffix(".xlsx"))
+            file_filter = "Libro Excel (*.xlsx)"
+
+        chosen_path, _ = QFileDialog.getSaveFileName(self, title, default_out, file_filter)
+        if not chosen_path:
+            return
+
+        self.status_bar.showMessage(f"Exportando '{src.name}' a {export_format.upper()}...")
+        self._export_thread = OfficeExportWorker(
+            pdf_path=pdf_path,
+            output_path=chosen_path,
+            export_format=export_format,
+            apply_ocr_if_needed=True,
+            parent=self,
+        )
+        self._export_thread.progress_updated.connect(self.status_bar.showMessage)
+        self._export_thread.export_finished.connect(self._on_export_finished)
+        self._export_thread.error_occurred.connect(self._on_export_error)
+        self._export_thread.finished.connect(self._cleanup_export_thread)
+        self._export_thread.start()
+
+    def _cleanup_export_thread(self) -> None:
+        if self._export_thread is not None:
+            self._export_thread.deleteLater()
+            self._export_thread = None
+
+    def _on_export_finished(self, export_format: str, output_path: str, table_count: int) -> None:
+        name = os.path.basename(output_path)
+        if export_format == "xlsx":
+            msg = (
+                f"Excel guardado: {name} ({table_count} tabla(s) extraída(s))."
+                if table_count > 0
+                else f"Excel guardado: {name} (texto OCR exportado)."
+            )
+        else:
+            msg = f"Word guardado: {name}."
+        self.status_bar.showMessage(msg)
+        QMessageBox.information(self, "Exportación completada", f"{msg}\n\nRuta:\n{output_path}")
+
+    def _on_export_error(self, message: str) -> None:
+        self.status_bar.showMessage(message)
+        QMessageBox.warning(self, "Error de exportación", message)
+
+    def _start_qr_batch_split(self, pdf_path: str) -> None:
+        if self._split_thread is not None and self._split_thread.isRunning():
+            QMessageBox.information(
+                self,
+                "División en progreso",
+                "Ya hay una división de lote por QR ejecutándose. Espera a que termine.",
+            )
+            return
+        if not pdf_path or not os.path.isfile(pdf_path):
+            QMessageBox.warning(self, "Archivo no encontrado", f"No existe el PDF:\n{pdf_path}")
+            return
+
+        out_dir = os.path.dirname(pdf_path)
+        self.status_bar.showMessage(f"Buscando separadores QR en '{os.path.basename(pdf_path)}'...")
+        self._split_thread = BatchSplitWorker(
+            pdf_path=pdf_path,
+            output_dir=out_dir,
+            drop_separator_pages=True,
+            parent=self,
+        )
+        self._split_thread.progress_updated.connect(self.status_bar.showMessage)
+        self._split_thread.split_finished.connect(self._on_qr_split_finished)
+        self._split_thread.error_occurred.connect(self._on_qr_split_error)
+        self._split_thread.finished.connect(self._cleanup_split_thread)
+        self._split_thread.start()
+
+    def _cleanup_split_thread(self) -> None:
+        if self._split_thread is not None:
+            self._split_thread.deleteLater()
+            self._split_thread = None
+
+    def _on_qr_split_finished(self, result: BatchSplitResult) -> None:
+        if not result.qr_pages:
+            msg = f"No se detectaron hojas separadoras QR en '{result.source_pdf.name}'."
+            self.status_bar.showMessage(msg)
+            QMessageBox.information(self, "Sin separadores QR", msg)
+            return
+
+        if not result.segments:
+            msg = (
+                f"Se detectaron {len(result.qr_pages)} hoja(s) QR en '{result.source_pdf.name}', "
+                "pero no quedaron páginas de contenido entre ellas."
+            )
+            self.status_bar.showMessage(msg)
+            QMessageBox.information(self, "Sin páginas de contenido", msg)
+            return
+
+        self.center_panel.refresh()
+        names = "\n".join(f"• {seg.output_path.name} ({len(seg.page_numbers)} pág.)" for seg in result.segments[:10])
+        if len(result.segments) > 10:
+            names += f"\n... y {len(result.segments) - 10} más."
+        summary = (
+            f"Lote dividido en {len(result.segments)} archivo(s) "
+            f"({len(result.qr_pages)} separador(es) QR detectado(s))."
+        )
+        self.status_bar.showMessage(summary)
+        QMessageBox.information(self, "División por QR completada", f"{summary}\n\n{names}")
+
+    def _on_qr_split_error(self, message: str) -> None:
+        self.status_bar.showMessage(message)
+        QMessageBox.warning(self, "Error al dividir lote por QR", message)
+
     def closeEvent(self, event) -> None:
         if self._hot_folder_thread is not None and self._hot_folder_thread.isRunning():
             self._hot_folder_thread.stop()
             self._hot_folder_thread.wait(5000)
-        for thread in (self._list_thread, self._scan_thread, self._ocr_thread):
+        for thread in (
+            self._list_thread,
+            self._scan_thread,
+            self._ocr_thread,
+            self._export_thread,
+            self._split_thread,
+        ):
             if thread is not None and thread.isRunning():
                 thread.quit()
                 thread.wait(5000)

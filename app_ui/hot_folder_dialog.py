@@ -126,6 +126,10 @@ class HotFolderRuleEditorDialog(QDialog):
         dest_row.addWidget(self.dest_browse_btn)
         form.addRow("Carpeta destino:", dest_row)
 
+        self.split_qr_check = QCheckBox("Dividir lote automáticamente por hojas QR separadoras", self)
+        self.split_qr_check.setChecked(rule.split_by_qr if rule is not None else False)
+        form.addRow("Separación QR:", self.split_qr_check)
+
         self.enabled_check = QCheckBox("Regla activa", self)
         self.enabled_check.setChecked(rule.enabled if rule is not None else True)
         form.addRow("Estado:", self.enabled_check)
@@ -214,6 +218,7 @@ class HotFolderRuleEditorDialog(QDialog):
             template=template,
             destination=os.path.normpath(self.dest_input.text().strip()),
             enabled=self.enabled_check.isChecked(),
+            split_by_qr=self.split_qr_check.isChecked(),
         )
 
 
@@ -368,9 +373,10 @@ class HotFolderDialog(QDialog):
         for idx, rule in enumerate(self._config.rules):
             state_tag = "ACTIVA" if rule.enabled else "PAUSADA"
             mode_tag = "RegEx" if rule.is_regex else "Texto"
+            qr_tag = " • [QR]" if rule.split_by_qr else ""
             pattern_txt = rule.pattern or "(cualquiera)"
             label = (
-                f"[{state_tag}] {rule.name}  •  {mode_tag}: \"{pattern_txt}\"  "
+                f"[{state_tag}]{qr_tag} {rule.name}  •  {mode_tag}: \"{pattern_txt}\"  "
                 f"→  {rule.template}"
             )
             icon_name = "fa5s.bolt" if rule.enabled else "fa5s.pause-circle"
@@ -382,7 +388,8 @@ class HotFolderDialog(QDialog):
                 f"Origen: {rule.watch_folder}\n"
                 f"Destino: {rule.destination}\n"
                 f"Patrón ({mode_tag}): {pattern_txt}\n"
-                f"Plantilla: {rule.template}"
+                f"Plantilla: {rule.template}\n"
+                f"Dividir por QR: {'Sí' if rule.split_by_qr else 'No'}"
             )
             self.rules_list.addItem(item)
             if current_id and rule.id == current_id:
