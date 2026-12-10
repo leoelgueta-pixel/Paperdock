@@ -1,120 +1,121 @@
+<div align="center">
+
 # PaperDock
 
-**PaperDock** es un gestor documental de escritorio **100% offline** para Windows y redes locales (LAN/SMB), diseñado como una alternativa moderna, rápida y sin suscripciones ni dependencias en la nube a **PaperPort**.
+**100% Offline, Open-Source Document Management, Scanning & Workflow Automation for Windows**  
+*A modern, multi-brand alternative to PaperPort and Kyocera DMConnect.*
 
-Todo el procesamiento —escaneo, manipulación de PDFs, reconocimiento óptico de caracteres (OCR), búsqueda e impresión— se ejecuta de forma local en tu equipo, guardando los documentos como archivos `.pdf` reales directamente en tus carpetas locales o recursos compartidos de red (`\\SERVIDOR\Carpeta`).
+[![Latest Release](https://img.shields.io/github/v/release/leoelgueta-pixel/Paperdock?style=flat-square&color=2563eb)](https://github.com/leoelgueta-pixel/Paperdock/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square&logo=windows)](https://github.com/leoelgueta-pixel/Paperdock/releases)
+[![Privacy](https://img.shields.io/badge/OCR-100%25%20Offline-orange?style=flat-square)](#english)
 
----
+[🇺🇸 English](#english) • [🇪🇸 Español](#español) • [⬇️ Download Latest (`v1.3.0`)](https://github.com/leoelgueta-pixel/Paperdock/releases/latest)
 
-## Características principales
-
-- **Interfaz moderna de 2 paneles con Tema Claro / Oscuro**:
-  - **Panel izquierdo (Espacios de Trabajo)**: accesos rápidos a carpetas del usuario (`Documentos`, `Escritorio`, `Descargas`), detección automática de unidades de red conectadas (`Y:\`, `Z:\`, etc.), carpetas favoritas o rutas UNC (`\\SERVIDOR\...`) persistidas por usuario y explorador directo de subcarpetas.
-  - **Escritorio central de miniaturas**: tarjetas visuales con vista previa de la primera página, conteo de páginas, alternancia entre **Modo Claro** y **Modo Oscuro** e iconos vectoriales nítidos (`QtAwesome`).
-- **Escaneo directo por red/IP y USB (`eSCL`, `TWAIN`, `WIA`)**:
-  - Motor híbrido en **.NET 8 (`scan_worker.exe` con `NAPS2.Sdk`)** con puente automático x86/x64 para escáneres antiguos TWAIN y soporte moderno WIA / eSCL (AirScan).
-  - Selector de origen (**ADF Simple**, **ADF Dúplex**, **Cama Plana**), resolución (**150 / 300 DPI**) y modo de color (**Color**, **Grises**, **B/N**).
-  - **Gestor persistente de escáneres por IP** (botón de engranaje): permite descubrir escáneres de red manualmente mediante `--probe-ip <ip>`, guardarlos de forma persistente y editar su IP cuando cambian de dirección en la red.
-- **Organización visual Drag & Drop y edición rápida**:
-  - **Apilado de PDFs**: arrastra una miniatura sobre otra para fusionar ambos documentos en un único PDF multipágina.
-  - **Mover a carpetas**: arrastra cualquier miniatura hacia una carpeta o unidad de red del panel izquierdo para mover el archivo.
-  - **Renombrado en línea (`F2`)**: presiona `F2` o usa el menú contextual para renombrar directamente sobre la tarjeta sin recargar la carpeta.
-  - Escritura atómica en `.tmp.pdf` + `os.replace()` para trabajar con seguridad sobre carpetas compartidas SMB.
-- **Visor emergente multipágina**:
-  - Haz doble clic sobre cualquier documento (o elige **Abrir / Editar páginas**) para abrir el visor dedicado con tira lateral de miniaturas, zoom/scroll, rotación `-90°` / `90°`, eliminación individual de páginas y aplicación de OCR.
-- **OCR 100% offline y búsqueda instantánea**:
-  - Reconocimiento óptico de caracteres local mediante **`RapidOCR` (`rapidocr-onnxruntime`)** + **`PyMuPDF`**, ejecutado en segundo plano tras cada escaneo o bajo demanda desde el menú contextual (**Aplicar OCR (Hacer PDF buscable)**), incrustando una capa de texto invisible en el PDF.
-  - Barra de búsqueda rápida (`Buscar texto dentro de los PDFs...`) para filtrar al instante los documentos de la carpeta actual según su contenido.
-- **Impresión nativa completa e Impresión rápida**:
-  - **Imprimir... (`Ctrl+P`)**: abre el diálogo nativo de impresión de Windows (impresora, copias, orientación y rango de páginas).
-  - **Impresión rápida (`Ctrl+Shift+P`)**: envía el documento directamente a la impresora predeterminada sin diálogos intermedios, renderizando PDFs a 300 DPI y soportando imágenes `.png`, `.jpg`, `.jpeg`, `.tif` y `.bmp`.
+</div>
 
 ---
 
-## Descarga e Instalación rápida
-
-Descarga la última versión desde la sección oficial de **Releases**:
-
-👉 **[https://github.com/leoelgueta-pixel/Paperdock/releases](https://github.com/leoelgueta-pixel/Paperdock/releases)**
-
-Tienes dos formas de instalar **PaperDock** en Windows 10 / Windows 11 (64 bits):
-
-### Opción 1: Instalador estándar (`PaperDock_Setup_v1.0.0.exe`)
-1. Descarga `PaperDock_Setup_v1.0.0.exe` desde [Releases](https://github.com/leoelgueta-pixel/Paperdock/releases).
-2. Ejecuta el asistente de instalación y completa los pasos.
-3. Abre **PaperDock** desde el Escritorio o el Menú Inicio.
-
-### Opción 2: Kit de instalación para entornos corporativos (`PaperDock_Kit_Instalacion.zip`)
-Recomendado si distribuyes la aplicación en PCs de oficina o sucursales sin permisos de administrador y deseas evitar avisos de Windows Defender SmartScreen por archivos descargados de red:
-
-1. Descarga y extrae todo el contenido de **`PaperDock_Kit_Instalacion.zip`** en una carpeta local (por ejemplo en el Escritorio).
-2. Haz doble clic en **`Instalar_PaperDock.bat`**. Este script realiza automáticamente:
-   - El desbloqueo de todos los archivos extraídos (`Unblock-File`).
-   - El registro del certificado público **`PaperDock_Cert.cer`** en el almacén raíz de confianza del usuario actual (`certutil -user -addstore "Root"`), sin solicitar clave de administrador.
-   - El inicio automático de `PaperDock_Setup_v1.0.0.exe`.
-3. Completa el asistente y abre **PaperDock**.
-
-> Los archivos de configuración del usuario (`scanners.json`, `workspaces.json`, `config.json`) se almacenan automáticamente en `%APPDATA%\PaperDock`.
+<!-- Save your Dark Mode screenshot as docs/paperdock-ui.png to display it here -->
+![PaperDock Main Interface](docs/paperdock-ui.png)
 
 ---
 
-## Guía de uso rápido
+<a id="english"></a>
+## 🇺🇸 English
 
-1. **Seleccionar carpeta o ruta de red**: En el panel izquierdo (**Espacios de Trabajo**), haz clic en una carpeta de usuario, una unidad de red conectada o pulsa **+ Agregar carpeta/red** para fijar una carpeta local o ruta UNC (`\\SERVIDOR\Escaneos`).
-2. **Configurar escáner**:
-   - Los escáneres USB/WIA/TWAIN/eSCL detectados aparecen automáticamente en el desplegable superior.
-   - Si tu multifuncional de red no aparece por mDNS, haz clic en el botón de engranaje (**Gestor de Escáneres**), ingresa la IP del equipo y pulsa **Probar y Agregar**.
-3. **Escanear a PDF con OCR**: Elige **Origen**, **DPI** y **Color**, y pulsa **Escanear a PDF**. Al finalizar, PaperDock aplica OCR offline en segundo plano y guarda `Escaneo_YYYYMMDD_HHMMSS.pdf` en la carpeta activa.
-4. **Apilar, mover, renombrar e imprimir**:
-   - Arrastra una tarjeta PDF sobre otra para apilar sus páginas.
-   - Arrastra una tarjeta sobre una carpeta del panel izquierdo para moverla.
-   - Presiona **`F2`** para renombrar el archivo seleccionado.
-   - Haz doble clic para abrir el visor multipágina (rotar, eliminar páginas, zoom, OCR).
-   - Usa **`Ctrl+P`** para imprimir con diálogo o **`Ctrl+Shift+P`** para **Impresión rápida**.
+**PaperDock** is a fast, free, and completely offline desktop application for Windows designed to scan, organize, OCR, split, convert, and route documents automatically—without subscriptions, cloud lock-in, or brand restrictions.
 
----
+Built with **Python (PySide6)**, **RapidOCR**, **PyMuPDF**, and a native **.NET 8 scanning worker**, PaperDock works with virtually any TWAIN/WIA scanner or network multifunction printer (Kyocera, Brother, HP, Lexmark, Ricoh, Epson, Canon, Xerox).
 
-## Compilación desde el código fuente
+### ✨ Key Features (up to `v1.3.0`)
 
-### Requisitos previos
-- **Windows 10 / 11 (x64)**
-- **Python 3.11+** (probado con Python 3.12)
-- **.NET 8 SDK** (`dotnet` CLI)
-- **Inno Setup 6** (`ISCC.exe`, necesario para generar el instalador `.exe`)
+* **Visual Document Workspace & Multi-Brand Scanning (`v1.0.0`)**
+  * Scan directly to PDF via TWAIN/WIA (Simplex/Duplex ADF, Flatbed, DPI & Color controls).
+  * Browse local folders and **SMB network shares** (`\\server\share`) from the sidebar.
+  * Drag & drop to stack/merge PDFs, rename (`F2`), quick-print, and search full text inside scanned PDFs using offline **RapidOCR**.
+  * Clean **Dark Mode** and **Light Mode** UI.
+* **Hot Folders & Auto-Classification (`v1.1.0`)**
+  * Monitor local or shared SMB folders in the background for incoming `.pdf`, `.png`, `.jpg`, and `.tif` files from network MFPs.
+  * Automatically converts images to searchable PDFs, evaluates **keyword or RegEx rules**, renames files dynamically, and routes them to destination folders.
+  * Built-in activity log and clean rule manager.
+* **Batch QR Splitting & Office Export (`v1.2.0`)**
+  * **QR Separator Sheets:** Scan a multi-document stack with QR separator pages and automatically split it into individual PDFs (optionally naming each file using the QR payload). Works both manually and inside Hot Folder rules.
+  * **1-Click Office Export:** Convert OCR'd PDFs directly to editable **Word (`.docx`)** or extract tables to **Excel (`.xlsx`)**.
+* **Zonal OCR Templates & Automated SMTP Routing (`v1.3.0`)**
+  * **Zonal OCR:** Load a sample invoice or form, draw a bounding box over a fixed region (e.g., invoice number, ID, date), save it as a reusable template with optional RegEx filtering, and inject the extracted value into Hot Folder filenames via `{zona}` (e.g., `Invoice_{zona}_{fecha}.pdf`).
+  * **Automated SMTP Email:** Configure any SMTP server (SSL, STARTTLS, or **local anonymous SMTP relays** on port 25/2525) to send documents manually or automatically after Hot Folder processing.
 
-### 1. Preparar entorno de desarrollo
+### ⬇️ Installation (Windows)
+
+1. Go to the [Releases](https://github.com/leoelgueta-pixel/Paperdock/releases/latest) page and download `PaperDock_Setup_*.exe`.
+2. Run the installer.
+3. *SmartScreen notice:* Because PaperDock is a new open-source project without a commercial signing certificate yet, Windows Defender SmartScreen may display a warning. Click **More info → Run anyway** (or verify the SHA-256 digest / build from source below).
+
+### 🛠️ Running from Source
+
+**Requirements:** Windows 10/11, Python 3.10+, and .NET 8 SDK (if rebuilding `scan_worker`).
+
 ```powershell
+git clone [https://github.com/leoelgueta-pixel/Paperdock.git](https://github.com/leoelgueta-pixel/Paperdock.git)
+cd Paperdock
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r app_ui\requirements.txt
-.venv\Scripts\python.exe -m pip install pyinstaller pillow
+.\.venv\Scripts\Activate.ps1
+pip install -r app_ui\requirements.txt
+python app_ui\main.py
 ```
 
-Para ejecutar la interfaz directamente desde el código fuente (requiere haber compilado `scan_worker` en `dist_offline\bin\`):
-```powershell
-dotnet publish scan_worker\scan_worker.csproj -c Release -r win-x64 --self-contained true -o dist_offline\bin
-.venv\Scripts\python.exe app_ui\main.py
-```
+### 🔒 Privacy & Code Signing Policy
 
-### 2. Generar paquete autocontenido, firma digital, instalador y ZIP
-El script `build_paperdock.ps1` automatiza todo el flujo de compilación y distribución offline:
-
-```powershell
-.\build_paperdock.ps1
-```
-
-Este script ejecuta:
-1. Publicación autocontenida de `scan_worker/` (.NET 8 `win-x64`) en `release_paperdock\bin\`.
-2. Empaquetado de `app_ui\main.py` con **PyInstaller** (`--onedir --windowed --name PaperDock`) incluyendo los modelos `.onnx` de `rapidocr_onnxruntime`, los iconos de `qtawesome` y el icono oficial `build\paperdock.ico`.
-3. Generación/selección del certificado autofirmado `CN=PaperDock Local`, exportación de `build\PaperDock_Cert.cer` y firma digital (`Set-AuthenticodeSignature`) de `PaperDock.exe`, `scan_worker.exe` y del instalador final.
-4. Compilación del instalador con **Inno Setup 6** (`build\paperdock_installer.iss`) en `installer_output\PaperDock_Setup_v1.0.0.exe`.
-5. Actualización de `kit_instalacion\` (`Instalar_PaperDock.bat`, `LEEME.txt`, `PaperDock_Cert.cer`, `PaperDock_Setup_v1.0.0.exe`) y empaquetado final en `installer_output\PaperDock_Kit_Instalacion.zip`.
+* **100% Local Processing:** All OCR, QR detection, and Office conversions run strictly on your machine. No documents are uploaded to external servers unless you explicitly configure SMTP forwarding.
+* **Code Signing:** Binary builds are produced transparently via GitHub Actions directly from this repository's source code. *(See repository commit history and workflow definitions in `.github/workflows/build.yml`.)*
 
 ---
 
-## Firma de código (Code Signing)
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+<a id="español"></a>
+## 🇪🇸 Español
 
-### Política de firma
-Este programa no transfiere información a otros sistemas en red a menos que el usuario lo solicite explícitamente (por ejemplo, escaneo por red local o envío a carpetas SMB).
-* **Committers y revisores:** Leonel Elgueta (`@leoelgueta-pixel`).
-* **Aprobadores de lanzamientos:** Leonel Elgueta (`@leoelgueta-pixel`).
+**PaperDock** es una aplicación de escritorio gratuita, open-source y **100% offline** para Windows, diseñada para escanear, organizar, aplicar OCR, dividir lotes, convertir a Office y enrutar documentos automáticamente, sin licencias costosas ni depender de la nube.
+
+Desarrollado con **Python (PySide6)**, **RapidOCR**, **PyMuPDF** y un motor nativo de escaneo en **.NET 8**, funciona con prácticamente cualquier escáner TWAIN/WIA o multifuncional en red (Kyocera, Brother, HP, Lexmark, Ricoh, Epson, Canon, Xerox), ofreciendo un flujo de trabajo moderno inspirado en **PaperPort** y **Kyocera DMConnect**.
+
+### ✨ Funciones principales (hasta `v1.3.0`)
+
+* **Espacio de trabajo visual y escaneo multimarca (`v1.0.0`)**
+  * Escaneo directo a PDF vía TWAIN/WIA (ADF Simple/Dúplex, cama plana, DPI y color).
+  * Navegación rápida de carpetas locales y **carpetas compartidas en red SMB** (`\\servidor\carpeta`).
+  * Apilado de PDFs arrastrando y soltando, renombrado rápido (`F2`), impresión rápida y buscador de texto dentro de PDFs escaneados con **RapidOCR offline**.
+  * Interfaz moderna en **Modo Oscuro** y **Modo Claro**.
+* **Carpeta Vigilada (Hot Folder) y auto-clasificación (`v1.1.0`)**
+  * Monitorea en segundo plano carpetas locales o compartidas donde escanean tus multifuncionales (`.pdf`, `.png`, `.jpg`, `.tif`).
+  * Convierte imágenes a PDF con capa de texto buscable, evalúa **reglas por palabra clave o RegEx**, renombra automáticamente y mueve cada archivo a su carpeta destino.
+  * Incluye gestor visual de reglas y registro (log) de actividad.
+* **División de lotes por QR y exportación a Office (`v1.2.0`)**
+  * **Hojas separadoras QR:** Escanea un lote completo de documentos separados por hojas con código QR y PaperDock lo divide automáticamente en PDFs individuales (usando el contenido del QR como prefijo). Disponible en menú contextual y en reglas de Hot Folder.
+  * **Exportación a Word y Excel:** Convierte PDFs con OCR a **Word (`.docx`)** editable o extrae tablas a **Excel (`.xlsx`)** con un clic.
+* **OCR Zonal por plantillas y envío automático por SMTP (`v1.3.0`)**
+  * **OCR Zonal:** Carga una factura o formulario de muestra, dibuja un recuadro sobre el campo fijo que deseas leer (folio, RUT, código), guarda la plantilla con filtro RegEx opcional y usa la variable `{zona}` en tus reglas de renombrado (ej. `Factura_{zona}_{fecha}.pdf`).
+  * **Correo SMTP automático:** Compatible con servidores SSL, STARTTLS y **relays SMTP locales sin autenticación** (puerto 25/2525) para enviar documentos manualmente o de forma automática al procesarse en una Carpeta Vigilada.
+
+### ⬇️ Instalación en Windows
+
+1. Ingresa a la sección de [Releases](https://github.com/leoelgueta-pixel/Paperdock/releases/latest) y descarga `PaperDock_Setup_*.exe`.
+2. Ejecuta el instalador.
+3. *Aviso de Windows SmartScreen:* Al ser un proyecto Open Source reciente sin certificado comercial aún, Windows puede mostrar una alerta preventiva. Haz clic en **Más información → Ejecutar de todas formas**, o compílalo directamente desde el código fuente.
+
+### 🛠️ Ejecutar desde el código fuente
+
+```powershell
+git clone [https://github.com/leoelgueta-pixel/Paperdock.git](https://github.com/leoelgueta-pixel/Paperdock.git)
+cd Paperdock
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r app_ui\requirements.txt
+python app_ui\main.py
+```
+
+---
+
+## 📄 License / Licencia
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
