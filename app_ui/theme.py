@@ -31,8 +31,8 @@ QWidget {
 #ScanToolbar {
     background-color: #1E293B;
     border-bottom: 1px solid #334155;
-    padding: 4px 6px;
-    spacing: 6px;
+    padding: 3px 6px;
+    spacing: 5px;
 }
 #ScanToolbarLabel, #SectionTitle {
     color: #CBD5E1;
@@ -48,7 +48,7 @@ QWidget {
     color: #94A3B8;
     font-size: 12px;
 }
-QLineEdit, QComboBox {
+QLineEdit, QComboBox, QSpinBox {
     background-color: #0F172A;
     color: #F8FAFC;
     border: 1px solid #334155;
@@ -56,7 +56,7 @@ QLineEdit, QComboBox {
     padding: 5px 8px;
     selection-background-color: #2563EB;
 }
-QLineEdit:focus, QComboBox:focus {
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
     border: 1px solid #3B82F6;
 }
 QComboBox QAbstractItemView {
@@ -108,6 +108,9 @@ QPushButton:disabled {
     background-color: #7F1D1D;
     color: #FFFFFF;
 }
+QSplitter {
+    background-color: #0F172A;
+}
 QSplitter::handle {
     background-color: #1E293B;
     width: 4px;
@@ -115,8 +118,8 @@ QSplitter::handle {
 QSplitter::handle:hover {
     background-color: #3B82F6;
 }
-QScrollArea {
-    background-color: transparent;
+QScrollArea, #DesktopViewport, #DesktopGridHost {
+    background-color: #0F172A;
     border: none;
 }
 QListWidget {
@@ -237,8 +240,8 @@ QWidget {
 #ScanToolbar {
     background-color: #FFFFFF;
     border-bottom: 1px solid #E2E8F0;
-    padding: 4px 6px;
-    spacing: 6px;
+    padding: 3px 6px;
+    spacing: 5px;
 }
 #ScanToolbarLabel, #SectionTitle {
     color: #334155;
@@ -254,7 +257,7 @@ QWidget {
     color: #64748B;
     font-size: 12px;
 }
-QLineEdit, QComboBox {
+QLineEdit, QComboBox, QSpinBox {
     background-color: #FFFFFF;
     color: #0F172A;
     border: 1px solid #CBD5E1;
@@ -262,7 +265,7 @@ QLineEdit, QComboBox {
     padding: 5px 8px;
     selection-background-color: #2563EB;
 }
-QLineEdit:focus, QComboBox:focus {
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
     border: 1px solid #2563EB;
 }
 QComboBox QAbstractItemView {
@@ -315,6 +318,9 @@ QPushButton:disabled {
     background-color: #FEE2E2;
     border-color: #FCA5A5;
 }
+QSplitter {
+    background-color: #F8FAFC;
+}
 QSplitter::handle {
     background-color: #E2E8F0;
     width: 4px;
@@ -322,8 +328,8 @@ QSplitter::handle {
 QSplitter::handle:hover {
     background-color: #3B82F6;
 }
-QScrollArea {
-    background-color: transparent;
+QScrollArea, #DesktopViewport, #DesktopGridHost {
+    background-color: #F8FAFC;
     border: none;
 }
 QListWidget {

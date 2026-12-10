@@ -9,6 +9,7 @@ import uuid
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -35,6 +36,7 @@ from hot_folder import (
     save_hot_folder_config,
 )
 from theme import ThemePalette, get_icon, get_palette
+from zonal_ocr import ZONAL_TEMPLATES_JSON_PATH, load_zonal_templates
 
 
 class HotFolderRuleEditorDialog(QDialog):
@@ -106,7 +108,7 @@ class HotFolderRuleEditorDialog(QDialog):
         tpl_box.addWidget(self.template_input)
 
         hint = QLabel(
-            "Variables: {prefijo}, {fecha}, {fecha_compacta}, {hora}, {fecha_hora}, {contador}, {original}, {regla}",
+            "Variables: {prefijo}, {zona}, {fecha}, {fecha_compacta}, {hora}, {fecha_hora}, {contador}, {original}, {regla}",
             self,
         )
         hint.setObjectName("MutedText")
@@ -125,6 +127,22 @@ class HotFolderRuleEditorDialog(QDialog):
         self.dest_browse_btn.clicked.connect(self._browse_dest_folder)
         dest_row.addWidget(self.dest_browse_btn)
         form.addRow("Carpeta destino:", dest_row)
+
+        self.zonal_combo = QComboBox(self)
+        self.zonal_combo.addItem("(Ninguna — sin OCR zonal)", "")
+        for tpl in load_zonal_templates(ZONAL_TEMPLATES_JSON_PATH):
+            self.zonal_combo.addItem(tpl.name, tpl.id)
+        if rule is not None and rule.zonal_template_id:
+            z_idx = self.zonal_combo.findData(rule.zonal_template_id)
+            if z_idx >= 0:
+                self.zonal_combo.setCurrentIndex(z_idx)
+        form.addRow("Plantilla OCR Zonal ({zona}):", self.zonal_combo)
+
+        self.email_to_input = QLineEdit(self)
+        self.email_to_input.setPlaceholderText("Opcional: ej. contabilidad@empresa.com (separar con coma)")
+        if rule is not None:
+            self.email_to_input.setText(rule.email_to)
+        form.addRow("Enviar por correo a:", self.email_to_input)
 
         self.split_qr_check = QCheckBox("Dividir lote automáticamente por hojas QR separadoras", self)
         self.split_qr_check.setChecked(rule.split_by_qr if rule is not None else False)
@@ -219,6 +237,8 @@ class HotFolderRuleEditorDialog(QDialog):
             destination=os.path.normpath(self.dest_input.text().strip()),
             enabled=self.enabled_check.isChecked(),
             split_by_qr=self.split_qr_check.isChecked(),
+            zonal_template_id=str(self.zonal_combo.currentData() or ""),
+            email_to=self.email_to_input.text().strip(),
         )
 
 
@@ -373,10 +393,16 @@ class HotFolderDialog(QDialog):
         for idx, rule in enumerate(self._config.rules):
             state_tag = "ACTIVA" if rule.enabled else "PAUSADA"
             mode_tag = "RegEx" if rule.is_regex else "Texto"
-            qr_tag = " • [QR]" if rule.split_by_qr else ""
+            extra_tags = ""
+            if rule.split_by_qr:
+                extra_tags += " • [QR]"
+            if rule.zonal_template_id:
+                extra_tags += " • [Zonal]"
+            if rule.email_to:
+                extra_tags += " • [SMTP]"
             pattern_txt = rule.pattern or "(cualquiera)"
             label = (
-                f"[{state_tag}]{qr_tag} {rule.name}  •  {mode_tag}: \"{pattern_txt}\"  "
+                f"[{state_tag}]{extra_tags} {rule.name}  •  {mode_tag}: \"{pattern_txt}\"  "
                 f"→  {rule.template}"
             )
             icon_name = "fa5s.bolt" if rule.enabled else "fa5s.pause-circle"
@@ -389,7 +415,9 @@ class HotFolderDialog(QDialog):
                 f"Destino: {rule.destination}\n"
                 f"Patrón ({mode_tag}): {pattern_txt}\n"
                 f"Plantilla: {rule.template}\n"
-                f"Dividir por QR: {'Sí' if rule.split_by_qr else 'No'}"
+                f"Dividir por QR: {'Sí' if rule.split_by_qr else 'No'}\n"
+                f"OCR Zonal ID: {rule.zonal_template_id or 'Ninguna'}\n"
+                f"Correo destino: {rule.email_to or 'No'}"
             )
             self.rules_list.addItem(item)
             if current_id and rule.id == current_id:

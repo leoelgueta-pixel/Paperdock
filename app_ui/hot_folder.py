@@ -26,6 +26,8 @@ from app_paths import ARCHIVO_HOT_FOLDER
 from batch_splitter import split_pdf_by_qr
 from ocr_engine import apply_ocr_to_existing_pdf, build_searchable_pdf_from_pngs
 from pdf_ops import _temp_pdf_path, extract_pdf_text
+from smtp_sender import SMTP_CONFIG_JSON_PATH, load_smtp_config, send_email_with_attachments
+from zonal_ocr import ZONAL_TEMPLATES_JSON_PATH, extract_zonal_text_from_pdf, get_zonal_template_by_id
 
 SUPPORTED_HOT_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 IMAGE_HOT_EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
@@ -49,6 +51,8 @@ class HotFolderRule:
     destination: str = ""
     enabled: bool = True
     split_by_qr: bool = False
+    zonal_template_id: str = ""
+    email_to: str = ""
 
 
 @dataclass
@@ -131,6 +135,8 @@ def load_hot_folder_config(json_path: str = HOT_FOLDER_JSON_PATH) -> HotFolderCo
                     destination=destination,
                     enabled=bool(entry.get("enabled", True)),
                     split_by_qr=bool(entry.get("split_by_qr", False)),
+                    zonal_template_id=str(entry.get("zonal_template_id", "")).strip(),
+                    email_to=str(entry.get("email_to", "")).strip(),
                 )
             )
 
@@ -233,11 +239,13 @@ def render_output_filename(
     original_stem: str,
     dest_dir: Path,
     now: datetime | None = None,
+    zonal_value: str = "",
 ) -> Path:
     current = now or datetime.now()
     safe_prefix = sanitize_filename_part(prefix or rule_name or "Doc", fallback="Doc")
     safe_rule = sanitize_filename_part(rule_name or "Regla", fallback="Regla")
     safe_original = sanitize_filename_part(original_stem or "Documento", fallback="Documento")
+    safe_zonal = sanitize_filename_part(zonal_value, fallback="SinDato") if (zonal_value or "").strip() else "SinDato"
 
     raw_template = (template or "").strip() or DEFAULT_TEMPLATE
     has_counter = "{contador}" in raw_template
@@ -250,6 +258,7 @@ def render_output_filename(
         "hora": current.strftime("%H%M%S"),
         "fecha_hora": current.strftime("%Y-%m-%d_%H%M%S"),
         "original": safe_original,
+        "zona": safe_zonal,
     }
 
     def _format_with_counter(counter: int) -> str:
@@ -430,10 +439,42 @@ def _remove_source_with_retry(source_path: Path, retries: int = 5, delay: float 
             time.sleep(delay)
 
 
+def _send_rule_email_note(
+    rule: HotFolderRule,
+    attachments: list[Path],
+    smtp_config_path: str,
+) -> str:
+    recipients = (rule.email_to or "").strip()
+    if not recipients or not attachments:
+        return ""
+    smtp_cfg = load_smtp_config(smtp_config_path)
+    if not smtp_cfg.host:
+        return " • SMTP no configurado"
+    try:
+        names = ", ".join(p.name for p in attachments[:5])
+        if len(attachments) > 5:
+            names += f" (+{len(attachments) - 5})"
+        sent_to = send_email_with_attachments(
+            smtp_cfg,
+            recipients,
+            subject=f"PaperDock [{rule.name}]: {attachments[0].name}",
+            body=(
+                f"Documento procesado automáticamente por la regla '{rule.name}' en PaperDock.\n"
+                f"Archivo(s): {names}"
+            ),
+            attachments=[str(p) for p in attachments],
+        )
+        return f" • Correo enviado a {', '.join(sent_to)}"
+    except Exception as exc:
+        return f" • Aviso SMTP: {exc}"
+
+
 def process_hot_file(
     source_path: Path,
     config: HotFolderConfig,
     on_output_created: Callable[[Path], None] | None = None,
+    zonal_templates_path: str = ZONAL_TEMPLATES_JSON_PATH,
+    smtp_config_path: str = SMTP_CONFIG_JSON_PATH,
 ) -> HotFolderLogEntry:
     """Convierte a PDF (si es imagen), aplica RapidOCR, evalúa reglas y mueve al destino."""
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -469,6 +510,22 @@ def process_hot_file(
                 rule_label = matched_rule.name
                 status = "ok"
 
+                zonal_value = ""
+                zonal_note = ""
+                if matched_rule.zonal_template_id:
+                    zonal_tpl = get_zonal_template_by_id(
+                        matched_rule.zonal_template_id,
+                        zonal_templates_path,
+                    )
+                    if zonal_tpl is not None:
+                        try:
+                            zres = extract_zonal_text_from_pdf(str(work_pdf), zonal_tpl)
+                            zonal_value = zres.extracted_value
+                            if zonal_value:
+                                zonal_note = f" [Zona: {zonal_value}]"
+                        except Exception as zexc:
+                            zonal_note = f" [Aviso Zonal: {zexc}]"
+
                 if matched_rule.split_by_qr:
                     def _build_qr_segment_path(seg_prefix: str, target_dir: Path) -> Path:
                         candidate = render_output_filename(
@@ -477,6 +534,7 @@ def process_hot_file(
                             rule_name=matched_rule.name,
                             original_stem=source_path.stem,
                             dest_dir=target_dir,
+                            zonal_value=zonal_value,
                         )
                         if on_output_created is not None:
                             on_output_created(candidate)
@@ -491,10 +549,12 @@ def process_hot_file(
                     )
                     if split_res.qr_pages and split_res.segments:
                         _remove_source_with_retry(source_path)
-                        first_out = split_res.segments[0].output_path
+                        created_paths = [seg.output_path for seg in split_res.segments]
+                        email_note = _send_rule_email_note(matched_rule, created_paths, smtp_config_path)
+                        first_out = created_paths[0]
                         detail = (
-                            f"Regla '{matched_rule.name}' [QR] -> {len(split_res.segments)} PDF(s) "
-                            f"({len(split_res.qr_pages)} separador(es) QR, {block_count} bloques OCR)"
+                            f"Regla '{matched_rule.name}' [QR]{zonal_note} -> {len(created_paths)} PDF(s) "
+                            f"({len(split_res.qr_pages)} separador(es) QR, {block_count} bloques OCR){email_note}"
                         )
                         return HotFolderLogEntry(
                             timestamp=timestamp,
@@ -511,9 +571,10 @@ def process_hot_file(
                     rule_name=matched_rule.name,
                     original_stem=source_path.stem,
                     dest_dir=dest_dir,
+                    zonal_value=zonal_value,
                 )
                 detail = (
-                    f"Regla '{matched_rule.name}' -> {dest_pdf.name} "
+                    f"Regla '{matched_rule.name}'{zonal_note} -> {dest_pdf.name} "
                     f"({page_count} pág(s)., {block_count} bloques OCR)"
                 )
             else:
@@ -536,6 +597,9 @@ def process_hot_file(
 
             _atomic_write_pdf_copy(work_pdf, dest_pdf)
             _remove_source_with_retry(source_path)
+
+            if matched_rule is not None:
+                detail += _send_rule_email_note(matched_rule, [dest_pdf], smtp_config_path)
 
             return HotFolderLogEntry(
                 timestamp=timestamp,

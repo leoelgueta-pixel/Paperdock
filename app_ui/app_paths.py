@@ -34,6 +34,8 @@ ARCHIVO_SCANNERS = DIR_DATOS / "scanners.json"
 ARCHIVO_WORKSPACES = DIR_DATOS / "workspaces.json"
 ARCHIVO_CONFIG = DIR_DATOS / "config.json"
 ARCHIVO_HOT_FOLDER = DIR_DATOS / "hot_folder.json"
+ARCHIVO_PLANTILLAS_ZONALES = DIR_DATOS / "zonal_templates.json"
+ARCHIVO_SMTP = DIR_DATOS / "smtp_config.json"
 
 DIR_BASE = obtener_dir_instalacion()
 RUTA_SCAN_WORKER = (

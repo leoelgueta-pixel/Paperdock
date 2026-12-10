@@ -529,9 +529,11 @@ class PdfCardWidget(QFrame):
     print_requested = Signal(str)
     quick_print_requested = Signal(str)
     ocr_requested = Signal(str)
+    zonal_ocr_requested = Signal(str)
     export_docx_requested = Signal(str)
     export_xlsx_requested = Signal(str)
     split_qr_requested = Signal(str)
+    email_requested = Signal(str)
     delete_requested = Signal(str)
     renamed = Signal(str, str)        # (old_path, new_path)
 
@@ -715,6 +717,10 @@ class PdfCardWidget(QFrame):
             get_icon("fa5s.magic", self._palette.accent),
             "Aplicar OCR (Hacer PDF buscable)",
         )
+        zonal_ocr_action = menu.addAction(
+            get_icon("fa5s.crop-alt", self._palette.accent),
+            "Extraer dato (OCR Zonal)",
+        )
         export_docx_action = menu.addAction(
             get_icon("fa5s.file-word", self._palette.accent),
             "Exportar a Word (.docx)",
@@ -726,6 +732,10 @@ class PdfCardWidget(QFrame):
         split_qr_action = menu.addAction(
             get_icon("fa5s.qrcode", self._palette.icon),
             "Dividir lote por QR",
+        )
+        email_action = menu.addAction(
+            get_icon("fa5s.envelope", self._palette.accent),
+            "Enviar por correo...",
         )
         menu.addSeparator()
         delete_action = menu.addAction(
@@ -743,12 +753,16 @@ class PdfCardWidget(QFrame):
             self.start_inline_rename()
         elif chosen == ocr_action:
             self.ocr_requested.emit(self.pdf_path)
+        elif chosen == zonal_ocr_action:
+            self.zonal_ocr_requested.emit(self.pdf_path)
         elif chosen == export_docx_action:
             self.export_docx_requested.emit(self.pdf_path)
         elif chosen == export_xlsx_action:
             self.export_xlsx_requested.emit(self.pdf_path)
         elif chosen == split_qr_action:
             self.split_qr_requested.emit(self.pdf_path)
+        elif chosen == email_action:
+            self.email_requested.emit(self.pdf_path)
         elif chosen == delete_action:
             self.delete_requested.emit(self.pdf_path)
 
@@ -817,9 +831,11 @@ class DesktopPanel(QWidget):
     pdf_stacked = Signal(str, int)    # (target_pdf, new_page_count)
     pdf_renamed = Signal(str, str)    # (old_path, new_path)
     ocr_requested = Signal(str)
+    zonal_ocr_requested = Signal(str)
     export_docx_requested = Signal(str)
     export_xlsx_requested = Signal(str)
     split_qr_requested = Signal(str)
+    email_requested = Signal(str)
     delete_requested = Signal(str)
     status_message = Signal(str)
 
@@ -953,9 +969,11 @@ class DesktopPanel(QWidget):
             card.quick_print_requested.connect(self.quick_print_requested.emit)
             card.stack_dropped.connect(self._on_stack_dropped)
             card.ocr_requested.connect(self.ocr_requested.emit)
+            card.zonal_ocr_requested.connect(self.zonal_ocr_requested.emit)
             card.export_docx_requested.connect(self.export_docx_requested.emit)
             card.export_xlsx_requested.connect(self.export_xlsx_requested.emit)
             card.split_qr_requested.connect(self.split_qr_requested.emit)
+            card.email_requested.connect(self.email_requested.emit)
             card.delete_requested.connect(self.delete_requested.emit)
             card.renamed.connect(self._on_card_renamed)
             self._cards[os.path.abspath(pdf_path)] = card

@@ -31,7 +31,9 @@ from pathlib import Path
 from app_paths import (
     ARCHIVO_CONFIG,
     ARCHIVO_HOT_FOLDER,
+    ARCHIVO_PLANTILLAS_ZONALES,
     ARCHIVO_SCANNERS,
+    ARCHIVO_SMTP,
     ARCHIVO_WORKSPACES,
     RUTA_SCAN_WORKER,
     migrar_datos_antiguos,
@@ -47,9 +49,11 @@ from print_ops import imprimir_archivos
 from scanner_bridge import ScannerDevice, ScannerListThread, ScanWorkerThread, merge_scanners
 from scanner_manager import ScannerManagerDialog
 from scanners_store import load_scanners
+from smtp_sender import SendEmailDialog, SmtpConfigDialog
 from theme import get_icon, get_palette
 from viewer_dialog import VisorPdfDialog
 from widgets import DesktopPanel, FolderNavigatorPanel
+from zonal_ocr import ZonalOcrDialog
 
 
 class MainWindow(QMainWindow):
@@ -64,7 +68,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__()
         self.setWindowTitle("PaperDock")
-        self.resize(1340, 820)
+        self.resize(1366, 820)
 
         icono = obtener_ruta_icono()
         if icono is not None:
@@ -88,6 +92,8 @@ class MainWindow(QMainWindow):
         self._active_viewer: VisorPdfDialog | None = None
         self._active_scanner_manager: ScannerManagerDialog | None = None
         self._active_hot_folder_dialog: HotFolderDialog | None = None
+        self._active_zonal_dialog: ZonalOcrDialog | None = None
+        self._active_smtp_dialog: SmtpConfigDialog | None = None
         self._detected_devices: list[ScannerDevice] = []
         self._scanners_file: str = str(ARCHIVO_SCANNERS)
         self._worker_path: str | None = str(RUTA_SCAN_WORKER) if RUTA_SCAN_WORKER.is_file() else None
@@ -98,6 +104,9 @@ class MainWindow(QMainWindow):
 
         self.scan_toolbar = self._build_scan_toolbar()
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.scan_toolbar)
+        self.addToolBarBreak(Qt.ToolBarArea.TopToolBarArea)
+        self.actions_toolbar = self._build_actions_toolbar()
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.actions_toolbar)
         self._build_menu_bar()
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
@@ -107,13 +116,19 @@ class MainWindow(QMainWindow):
             workspaces_file=str(ARCHIVO_WORKSPACES),
             parent=self.splitter,
         )
+        self.left_panel.setMinimumWidth(290)
+        self.left_panel.add_workspace_btn.setText("+ Carpeta/Red")
+        self.left_panel.new_subfolder_btn.setText("+ Subcarpeta")
+
         self.center_panel = DesktopPanel(parent=self.splitter)
+        self.center_panel.grid_host.setObjectName("DesktopGridHost")
+        self.center_panel.scroll.viewport().setObjectName("DesktopViewport")
 
         self.splitter.addWidget(self.left_panel)
         self.splitter.addWidget(self.center_panel)
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
-        self.splitter.setSizes([240, 944])
+        self.splitter.setSizes([300, 1066])
 
         self.setCentralWidget(self.splitter)
 
@@ -131,9 +146,11 @@ class MainWindow(QMainWindow):
         self.center_panel.quick_print_requested.connect(lambda p: self.print_file(p, rapido=True))
         self.center_panel.pdf_stacked.connect(self._on_pdf_stacked)
         self.center_panel.ocr_requested.connect(self._start_manual_ocr)
+        self.center_panel.zonal_ocr_requested.connect(self.open_zonal_ocr_for_pdf)
         self.center_panel.export_docx_requested.connect(lambda p: self._export_pdf_office(p, "docx"))
         self.center_panel.export_xlsx_requested.connect(lambda p: self._export_pdf_office(p, "xlsx"))
         self.center_panel.split_qr_requested.connect(self._start_qr_batch_split)
+        self.center_panel.email_requested.connect(self.send_pdf_by_email)
         self.center_panel.delete_requested.connect(self.delete_pdf_file)
         self.center_panel.status_message.connect(self.status_bar.showMessage)
 
@@ -213,15 +230,38 @@ class MainWindow(QMainWindow):
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bar.addWidget(spacer)
 
-        self.theme_toggle_btn = QPushButton("Modo Oscuro", bar)
-        self.theme_toggle_btn.setToolTip("Alternar entre Modo Claro y Modo Oscuro")
-        self.theme_toggle_btn.clicked.connect(self.toggle_theme)
-        bar.addWidget(self.theme_toggle_btn)
+        self.scan_btn = QPushButton("Escanear a PDF", bar)
+        self.scan_btn.setObjectName("PrimaryScanButton")
+        self.scan_btn.setEnabled(False)
+        self.scan_btn.clicked.connect(self.start_scan)
+        bar.addWidget(self.scan_btn)
+
+        return bar
+
+    def _build_actions_toolbar(self) -> QToolBar:
+        bar = QToolBar("Acciones", self)
+        bar.setObjectName("ScanToolbar")
+        bar.setMovable(False)
+        bar.setFloatable(False)
 
         self.hot_folder_btn = QPushButton("Flujos Automáticos", bar)
         self.hot_folder_btn.setToolTip("Flujos Automáticos (Hot Folder)")
         self.hot_folder_btn.clicked.connect(self.open_hot_folder_dialog)
         bar.addWidget(self.hot_folder_btn)
+
+        self.zonal_ocr_btn = QPushButton("OCR Zonal", bar)
+        self.zonal_ocr_btn.setToolTip("Plantillas OCR Zonal")
+        self.zonal_ocr_btn.clicked.connect(self.open_zonal_ocr_dialog)
+        bar.addWidget(self.zonal_ocr_btn)
+
+        self.smtp_btn = QPushButton("Correo SMTP", bar)
+        self.smtp_btn.setToolTip("Configurar Correo SMTP")
+        self.smtp_btn.clicked.connect(self.open_smtp_config_dialog)
+        bar.addWidget(self.smtp_btn)
+
+        spacer = QWidget(bar)
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        bar.addWidget(spacer)
 
         self.print_btn = QPushButton("Imprimir...", bar)
         self.print_btn.setToolTip("Imprimir documento seleccionado (Ctrl+P)")
@@ -233,11 +273,10 @@ class MainWindow(QMainWindow):
         self.quick_print_btn.clicked.connect(self.quick_print_selected)
         bar.addWidget(self.quick_print_btn)
 
-        self.scan_btn = QPushButton("Escanear a PDF", bar)
-        self.scan_btn.setObjectName("PrimaryScanButton")
-        self.scan_btn.setEnabled(False)
-        self.scan_btn.clicked.connect(self.start_scan)
-        bar.addWidget(self.scan_btn)
+        self.theme_toggle_btn = QPushButton("Modo Oscuro", bar)
+        self.theme_toggle_btn.setToolTip("Alternar entre Modo Claro y Modo Oscuro")
+        self.theme_toggle_btn.clicked.connect(self.toggle_theme)
+        bar.addWidget(self.theme_toggle_btn)
 
         return bar
 
@@ -249,6 +288,8 @@ class MainWindow(QMainWindow):
         self._menu_print_action.triggered.connect(self.print_selected)
         self._menu_quick_print_action = archivo_menu.addAction("Impresión rápida")
         self._menu_quick_print_action.triggered.connect(self.quick_print_selected)
+        self._menu_email_action = archivo_menu.addAction("Enviar por correo...")
+        self._menu_email_action.triggered.connect(self.email_selected)
         archivo_menu.addSeparator()
         exit_action = archivo_menu.addAction("Salir")
         exit_action.triggered.connect(self.close)
@@ -256,6 +297,10 @@ class MainWindow(QMainWindow):
         tools_menu = menu_bar.addMenu("Herramientas")
         self._menu_hot_folder_action = tools_menu.addAction("Flujos Automáticos (Hot Folder)")
         self._menu_hot_folder_action.triggered.connect(self.open_hot_folder_dialog)
+        self._menu_zonal_ocr_action = tools_menu.addAction("Plantillas OCR Zonal...")
+        self._menu_zonal_ocr_action.triggered.connect(self.open_zonal_ocr_dialog)
+        self._menu_smtp_action = tools_menu.addAction("Configurar Correo SMTP...")
+        self._menu_smtp_action.triggered.connect(self.open_smtp_config_dialog)
         self._menu_scanners_action = tools_menu.addAction("Gestor de Escáneres...")
         self._menu_scanners_action.triggered.connect(self.open_scanner_manager)
 
@@ -312,10 +357,15 @@ class MainWindow(QMainWindow):
         self.refresh_scanners_btn.setIcon(get_icon("fa5s.sync-alt", palette.icon))
         self.manage_scanners_btn.setIcon(get_icon("fa5s.cog", palette.icon))
         self.hot_folder_btn.setIcon(get_icon("fa5s.magic", palette.accent))
+        self.zonal_ocr_btn.setIcon(get_icon("fa5s.crop-alt", palette.accent))
+        self.smtp_btn.setIcon(get_icon("fa5s.envelope", palette.icon))
         self._menu_hot_folder_action.setIcon(get_icon("fa5s.magic", palette.accent))
+        self._menu_zonal_ocr_action.setIcon(get_icon("fa5s.crop-alt", palette.accent))
+        self._menu_smtp_action.setIcon(get_icon("fa5s.envelope", palette.icon))
         self._menu_scanners_action.setIcon(get_icon("fa5s.cog", palette.icon))
         self._menu_print_action.setIcon(get_icon("fa5s.print", palette.icon))
         self._menu_quick_print_action.setIcon(get_icon("fa5s.bolt", palette.accent))
+        self._menu_email_action.setIcon(get_icon("fa5s.envelope", palette.accent))
         self.print_btn.setIcon(get_icon("fa5s.print", palette.icon))
         self.quick_print_btn.setIcon(get_icon("fa5s.bolt", palette.accent))
         self.scan_btn.setIcon(get_icon("fa5s.print", palette.on_primary))
@@ -334,6 +384,10 @@ class MainWindow(QMainWindow):
             self._active_scanner_manager.apply_theme(palette)
         if self._active_hot_folder_dialog is not None:
             self._active_hot_folder_dialog.apply_theme(palette)
+        if self._active_zonal_dialog is not None:
+            self._active_zonal_dialog.apply_theme(palette)
+        if self._active_smtp_dialog is not None:
+            self._active_smtp_dialog.apply_theme(palette)
 
     def open_pdf_viewer(self, pdf_path: str) -> None:
         if not pdf_path or not os.path.isfile(pdf_path):
@@ -430,6 +484,58 @@ class MainWindow(QMainWindow):
             dlg.exec()
         finally:
             self._active_hot_folder_dialog = None
+
+    def open_zonal_ocr_dialog(self) -> None:
+        self.open_zonal_ocr_for_pdf(self.center_panel.selected_pdf or "")
+
+    def open_zonal_ocr_for_pdf(self, sample_path: str) -> None:
+        resolved = sample_path if sample_path and os.path.isfile(sample_path) else None
+        dlg = ZonalOcrDialog(
+            palette=get_palette(self._theme_name),
+            sample_path=resolved,
+            templates_path=str(ARCHIVO_PLANTILLAS_ZONALES),
+            parent=self,
+        )
+        self._active_zonal_dialog = dlg
+        try:
+            dlg.exec()
+        finally:
+            self._active_zonal_dialog = None
+
+    def open_smtp_config_dialog(self) -> None:
+        dlg = SmtpConfigDialog(
+            palette=get_palette(self._theme_name),
+            config_path=str(ARCHIVO_SMTP),
+            parent=self,
+        )
+        self._active_smtp_dialog = dlg
+        try:
+            dlg.exec()
+        finally:
+            self._active_smtp_dialog = None
+
+    def email_selected(self) -> None:
+        pdf_path = self.center_panel.selected_pdf
+        if not pdf_path or not os.path.isfile(pdf_path):
+            QMessageBox.information(
+                self,
+                "Sin documento seleccionado",
+                "Selecciona un documento PDF del escritorio para enviar por correo.",
+            )
+            return
+        self.send_pdf_by_email(pdf_path)
+
+    def send_pdf_by_email(self, pdf_path: str) -> None:
+        if not pdf_path or not os.path.isfile(pdf_path):
+            QMessageBox.warning(self, "Archivo no encontrado", f"No existe el PDF:\n{pdf_path}")
+            return
+        dlg = SendEmailDialog(
+            attachment_paths=[pdf_path],
+            palette=get_palette(self._theme_name),
+            config_path=str(ARCHIVO_SMTP),
+            parent=self,
+        )
+        dlg.exec()
 
     def start_hot_folder_monitor(self) -> None:
         if self._hot_folder_thread is not None and self._hot_folder_thread.isRunning():
